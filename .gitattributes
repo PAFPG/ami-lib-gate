@@ -1,0 +1,3 @@
+Makefile text eol=lf
+include/lvo.h text eol=lf
+scripts/test-linux-cli.sh text eol=lf

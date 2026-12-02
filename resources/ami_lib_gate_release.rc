@@ -1,0 +1,33 @@
+#include "ami_lib_gate_release_version.rcinc"
+
+IDI_AMI_LIB_GATE_APP ICON "icon.ico"
+
+1 VERSIONINFO
+ FILEVERSION AMI_LIB_GATE_RC_FILEVERSION
+ PRODUCTVERSION AMI_LIB_GATE_RC_FILEVERSION
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "CompanyName",      "Polish Amiga Floppy Preservation Group [pafpg.pl]\0"
+            VALUE "FileDescription",  "AmiLibGate - Windows Integration Layer for Amiga Library Execution\0"
+            VALUE "FileVersion",      AMI_LIB_GATE_RC_VERSION_STRING "\0"
+            VALUE "InternalName",     "AmiLibGate\0"
+            VALUE "OriginalFilename", AMI_LIB_GATE_RC_ORIGINAL_FILENAME "\0"
+            VALUE "ProductName",      "AmiLibGate\0"
+            VALUE "ProductVersion",   AMI_LIB_GATE_RC_VERSION_STRING "\0"
+            VALUE "Comments",         "Author: ZeeWolf; License: MIT\0"
+            VALUE "LegalCopyright",   "Copyright (c) 2026 Polish Amiga Floppy Preservation Group\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1252
+    END
+END

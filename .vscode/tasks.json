@@ -1,0 +1,328 @@
+{
+    "version": "2.0.0",
+    "inputs": [
+        { "id": "buildType", "type": "pickString", "description": "Build profile", "options": ["dev", "release", "memwatch", "unit", "asan"], "default": "dev" },
+        { "id": "buildCompiler", "type": "pickString", "description": "Compiler (ASan requires clang)", "options": ["TCC", "clang"], "default": "TCC" },
+        { "id": "buildArch", "type": "pickString", "description": "Target architecture", "options": ["win32", "win64"], "default": "win64" },
+        { "id": "buildOptimization", "type": "pickString", "description": "CPU optimization (TCC supports native only)", "options": ["native", "sse2", "sse42", "avx2"], "default": "native" },
+        { "id": "buildToolchain", "type": "pickString", "description": "Clang toolchain (ignored by TCC)", "options": ["msvc", "mingw-ucrt", "mingw-msvcrt"], "default": "mingw-ucrt" },
+        { "id": "buildMsvcRuntime", "type": "pickString", "description": "MSVC runtime (dynamic requires clang/msvc)", "options": ["static", "dynamic"], "default": "static" },
+        { "id": "buildUpx", "type": "pickString", "description": "Create a UPX-compressed companion executable", "options": ["no", "yes"], "default": "no" },
+        { "id": "buildOutputPath", "type": "promptString", "description": "Output path (leave empty for the profile default)", "default": "" },
+        {
+            "id": "compilerTargetToConfigure",
+            "type": "pickString",
+            "description": "Select the compiler installation to configure",
+            "options": ["msvc", "mingw-ucrt", "mingw-msvcrt", "tcc-x86", "tcc-x64"],
+            "default": "mingw-ucrt"
+        },
+        {
+            "id": "compilerExecutablePath",
+            "type": "promptString",
+            "description": "Full path to the selected installation's compiler executable"
+        },
+        { "id": "releaseE2E", "type": "pickString", "description": "Release: host E2E (smoke = public synthetic, full = private pytest)", "options": ["none", "smoke", "full"], "default": "smoke" },
+        { "id": "releaseSandbox", "type": "pickString", "description": "Release: run the Windows Sandbox smoke test?", "options": ["no", "yes"], "default": "no" }
+    ],
+    "tasks": [
+        {
+            "label": "Build", "type": "process", "command": "powershell",
+            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "$ErrorActionPreference = 'Stop'; $buildParams = @{ BuildType = $env:PAFPG_BUILD_TYPE; Compiler = $env:PAFPG_BUILD_COMPILER; Arch = $env:PAFPG_BUILD_ARCH; Optimization = $env:PAFPG_BUILD_OPTIMIZATION; Toolchain = $env:PAFPG_BUILD_TOOLCHAIN; MsvcRuntime = $env:PAFPG_BUILD_MSVC_RUNTIME; Upx = $env:PAFPG_BUILD_UPX }; if (-not [string]::IsNullOrWhiteSpace($env:PAFPG_BUILD_OUTPUT_PATH)) { $buildParams.OutputPath = $env:PAFPG_BUILD_OUTPUT_PATH }; & .\\build.ps1 @buildParams; exit $LASTEXITCODE"],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": {
+                    "PAFPG_BUILD_TYPE": "${input:buildType}", "PAFPG_BUILD_COMPILER": "${input:buildCompiler}",
+                    "PAFPG_BUILD_ARCH": "${input:buildArch}", "PAFPG_BUILD_OPTIMIZATION": "${input:buildOptimization}",
+                    "PAFPG_BUILD_TOOLCHAIN": "${input:buildToolchain}", "PAFPG_BUILD_MSVC_RUNTIME": "${input:buildMsvcRuntime}",
+                    "PAFPG_BUILD_UPX": "${input:buildUpx}", "PAFPG_BUILD_OUTPUT_PATH": "${input:buildOutputPath}"
+                }
+            },
+            "group": "build", "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Configure: Compiler paths",
+            "type": "process",
+            "command": "powershell",
+            "args": [
+                "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                "${workspaceFolder}\\configure-compiler-path.ps1",
+                "-CompilerTarget", "${input:compilerTargetToConfigure}",
+                "-CompilerPath", "${input:compilerExecutablePath}"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Format: clang-format",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                "$files = @(git ls-files -- '*.c' '*.h' '*.cc' '*.cpp' '*.cxx' | Where-Object { $_ -notmatch '(^|[\\/])memwatch\\.' -and $_ -notmatch '(^|[\\/])third_party([\\/]|$)' -and $_ -notmatch '(^|[\\/])\\.private([\\/]|$)' }); if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; foreach ($file in $files) { & clang-format -i --style=file -- $file; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "group": {
+                "kind": "build"
+            }
+        },
+        {
+            "label": "Build: tcc (dev)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType",
+                "dev",
+                "-Compiler",
+                "TCC"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "panel": "dedicated",
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "Build: tcc (release)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType",
+                "release",
+                "-Compiler",
+                "TCC"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build"
+            },
+            "presentation": {
+                "panel": "dedicated",
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "Build: tcc (unit)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType",
+                "unit",
+                "-Compiler",
+                "TCC"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "test"
+            },
+            "presentation": {
+                "panel": "dedicated",
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "Build: clang (dev)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType",
+                "dev",
+                "-Compiler",
+                "clang"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build"
+            },
+            "presentation": {
+                "panel": "dedicated",
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "Build: clang (release)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType",
+                "release",
+                "-Compiler",
+                "clang"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build"
+            },
+            "presentation": {
+                "panel": "dedicated",
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "Build: clang (unit)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType",
+                "unit",
+                "-Compiler",
+                "clang"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "test"
+            },
+            "presentation": {
+                "panel": "dedicated",
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "Build: clang (asan)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType",
+                "asan",
+                "-Compiler",
+                "clang"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build"
+            },
+            "presentation": {
+                "panel": "dedicated",
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "Build: clang (memwatch)",
+            "type": "process",
+            "command": "powershell",
+            "args": [
+                "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType", "memwatch", "-Compiler", "clang"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": ["$gcc"],
+            "group": "build"
+        },
+        {
+            "label": "Build: tcc (memwatch)",
+            "type": "process",
+            "command": "powershell",
+            "args": [
+                "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-BuildType", "memwatch", "-Compiler", "TCC"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": ["$gcc"],
+            "group": "build"
+        },
+        {
+            "label": "Release",
+            "type": "process",
+            "command": "powershell",
+            "args": [
+                "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                "$ErrorActionPreference = 'Stop'; & .\\release.ps1 -Upx yes -E2E $env:PAFPG_RELEASE_E2E -RunReleaseTests:($env:PAFPG_RELEASE_SANDBOX -eq 'yes')"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": { "PAFPG_RELEASE_E2E": "${input:releaseE2E}", "PAFPG_RELEASE_SANDBOX": "${input:releaseSandbox}" }
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build"
+            },
+            "presentation": {
+                "panel": "dedicated",
+                "showReuseMessage": false
+            }
+        }
+    ]
+}
